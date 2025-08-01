@@ -1,18 +1,37 @@
 <?php
 require_once '../config/database.php';
-$sql = "SELECT * FROM film WHERE status = 'sedang_tayang' ORDER BY id DESC";
-$result = $conn->query($sql);
+
+// Cache key for film data
+$cache_key = 'films_sedang_tayang';
+$films_data = SimpleCache::get($cache_key);
+
+if ($films_data === false) {
+    // Optimized query - only select needed columns
+    $sql = "SELECT id, judul, deskripsi, durasi, genre, poster, rating, tahun_rilis 
+            FROM film 
+            WHERE status = 'sedang_tayang' 
+            ORDER BY id DESC 
+            LIMIT 20";
+    $result = $conn->query($sql);
+    
+    $films_data = [];
+    if ($result && $result->num_rows > 0) {
+        while($row = $result->fetch_assoc()) {
+            $films_data[] = $row;
+        }
+    }
+    
+    // Cache for 5 minutes
+    SimpleCache::set($cache_key, $films_data);
+} else {
+    // Convert cached data back to result-like structure
+    $result = (object)['num_rows' => count($films_data)];
+}
+
+$page_title = 'Beranda';
+$meta_description = 'Temukan film-film terbaru yang sedang tayang di bioskop kami. Pesan tiket online dengan mudah dan cepat.';
 ?>
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bioskop - Beranda</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css?family=Montserrat:300,400,700,800" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<?php include '../includes/header.php'; ?>
     <style>
         body {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -257,23 +276,28 @@ $result = $conn->query($sql);
                     
                     <!-- Film Cards -->
                     <div class="row">
-                        <?php if ($result && $result->num_rows > 0):
-                            while($film = $result->fetch_assoc()): ?>
+                        <?php if (!empty($films_data)):
+                            foreach($films_data as $film): ?>
                             <div class="col-md-4 mb-4">
                                 <div class="card movie-card h-100">
-                                    <img src="../assets/images/posters/<?php echo $film['poster']; ?>" class="card-img-top" alt="<?php echo htmlspecialchars($film['judul']); ?>">
+                                    <img data-src="../assets/images/posters/<?php echo $film['poster']; ?>" 
+                                         src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='450'%3E%3Crect width='100%25' height='100%25' fill='%23f8f9fa'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23666'%3ELoading...%3C/text%3E%3C/svg%3E"
+                                         class="card-img-top lazy" alt="<?php echo htmlspecialchars($film['judul']); ?>">
                                     <div class="card-body">
                                         <h5 class="card-title"><?php echo htmlspecialchars($film['judul']); ?></h5>
                                         <p class="card-text">
                                             <small class="text-muted">Genre: <?php echo htmlspecialchars($film['genre']); ?></small><br>
                                             <small class="text-muted">Durasi: <?php echo htmlspecialchars($film['durasi']); ?> menit</small>
+                                            <?php if (isset($film['rating']) && $film['rating']): ?>
+                                            <br><small class="text-warning">★ <?php echo htmlspecialchars($film['rating']); ?></small>
+                                            <?php endif; ?>
                                         </p>
                                         <a href="detail.php?id=<?php echo $film['id']; ?>" class="btn btn-info btn-sm">Detail</a>
                                         <a href="jadwal.php?film_id=<?php echo $film['id']; ?>" class="btn btn-primary btn-sm">Lihat Jadwal</a>
                                     </div>
                                 </div>
                             </div>
-                        <?php endwhile; else: ?>
+                        <?php endforeach; else: ?>
                             <div class="col-12">
                                 <div class="no-movies">
                                     <i class="fas fa-film fa-3x mb-3"></i>
